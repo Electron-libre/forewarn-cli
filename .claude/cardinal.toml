@@ -1,6 +1,6 @@
 [cardinal]
 source = "https://github.com/Electron-libre/cardinal.git"
-rev = "5e60f399b5861f982d357d45329f25154572df72"  # default branch
+rev = "bd4d260dfb162aa6a481b29dab836c871de2a45c"  # default branch
 
 # Values of this project that Cardinal, the shared agent harness, reads. Owned by the project: `cardinal sync` never
 # rewrites it.

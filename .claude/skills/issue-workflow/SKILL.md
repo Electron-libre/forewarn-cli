@@ -109,8 +109,10 @@ nothing: the agent reads that identity too. The spec file is the record of the r
    `cardinal run review-target` prints (the diff without `issues/` nor the managed copies; always name the level; it
    refuses an untracked file, which `git diff` leaves out: mark it intent-to-add with the `git add -N` it prints),
    and wait for its findings; reread the docs you changed. Fix the findings on the deliverable's own change, or say
-   why one is not fixed; a finding outside the requirements of the deliverable becomes an issue
-   (`skill:create-issue`), not a fix in this deliverable.
+   why one is not fixed; a finding outside the requirements of the deliverable is not fixed in this deliverable: it
+   becomes an issue (`skill:create-issue`) only when a real case shows it (a real input, a run, a report of the
+   user) or its cost is measured; otherwise it is listed `not filed: <why>` with the findings of step 6 (reading
+   the code shows where a defect would be, not that it happens).
    Re-run `cardinal run project-check` after the fixes.
    The native `pre-commit` hook (`cardinal run review-gate native`) enforces it: `git commit` fails while the diff holds a file
    the last review never saw, so write the tracking and the summary of steps 6 and 7 in the issue **before**
@@ -120,7 +122,8 @@ nothing: the agent reads that identity too. The spec file is the record of the r
    review), one line `red:` opening with the ids its tests trace, then the failure message the test of step 3.2 gave before
    the code (`red: ABC-3, ABC-4: <failure>`, `cardinal run delivered-quality` counts a traced id it lacks; `none` for a
    deliverable with no test), then the line `Code review: <n> findings` (`Code review: no findings` if it came back clean; the
-   count first, `cardinal run delivered-quality` reads it) with what was done about each, then the lists `not verified` (state it plainly) and `decisions needed`, empty when nothing applies. Wait for the
+   count first, `cardinal run delivered-quality` reads it, counting the findings not filed) with what was done about
+   each (`not filed: <why>` for one step 3.5 leaves out), then the lists `not verified` (state it plainly) and `decisions needed`, empty when nothing applies. Wait for the
    user's validation. Don't commit before it. In autonomous mode, write this summary in the issue and go on.
 7. **Track**: tick the deliverable in the issue's `# Tracking`, ending its line with who validated it at step 6 (`(validated by
    <name> <<email>> on <YYYY-MM-DD>)`) or `(autonomous)` in autonomous mode, and note decisions or follow-ups.
@@ -133,7 +136,9 @@ nothing: the agent reads that identity too. The spec file is the record of the r
 Then move to the next deliverable (autonomous mode: chain into it). Don't chain into it without saying so if the user asked to stop.
 After the last deliverable, run `skill:update-docs` on the whole issue (`<base>..HEAD`, the base commit recorded in
 `## Decisions`), then invoke `/code-review high <target>` once on it, `<target>` the line `cardinal run review-target <base>` prints; the docs edits and the review fixes are one more
-deliverable, steps 3.2 to 3.8 with their own `low` review (the commit gate only knows the files that review saw).
+deliverable, steps 3.2 to 3.8 with their own `low` review (the commit gate only knows the files that review saw); a
+`high` finding outside the requirements of the issue follows the rule of step 3.5 (filed only with an observed case
+or a measured cost).
 
 ## Autonomous mode
 
@@ -146,7 +151,7 @@ can switch it at any time.
   locally and chain into the next deliverable.
 - **Never lifted**: the review of step 3.5 and its checks, the `high` review of the whole issue, the stop of step 2
   (in a queue: grouped, never lifted);
-  no push, deletion or history rewrite unasked.
+  no push, deletion or history rewrite unasked (the `rebase-issue` of "Merge back" is asked by the agreement to close).
 - **Stops the chain**: a blocking question, a decision the summary needs from the user, a review finding you can't
   settle, a failing check you can't fix (never commit or build on a red base). After the last deliverable, give the
   final summary: a table `deliverable | commit`, then `left` (what remains, if anything); ask whether to close the issue.
@@ -166,8 +171,9 @@ then consult once more to reconcile. The advisor never replaces a review or a st
 ## Merge back
 
 On the trunk (the branch of the main worktree), the issue is closed as the Rules below say (`cardinal run close-issue`). On
-another branch the merge is the host's: on the user's agreement to close, follow [details.md](details.md), "Merge
-back" (close on the branch, push it, open or update its pull request).
+another branch the merge is the host's or the user's: on the user's agreement to close, follow [details.md](details.md), "Merge
+back" (close on the branch, then push it and open or update its pull request, or, with `merge_back = "local"`, stop
+on the local merge command).
 
 ## Rules
 
@@ -182,10 +188,10 @@ back" (close on the branch, push it, open or update its pull request).
   one named `not staged:` held changes of yours and stays out). Never move it unasked. When it was the last open issue of its milestone,
   `close-issue` sets that milestone `done` itself and prints `milestone <name> done in <document>` (never edit the
   `State:` line yourself: the commit gate lets only the tool's edit through); on that line, propose a release to
-  the user (`cardinal run release` with no argument prints the version it would number, without a prompt in auto
-  mode) and stop: theirs to validate. On their go, run
-  `cardinal run release <version>` (a permission prompt, also in auto mode), let them reread the section, commit it
-  after its `low` review (the gate asks for it), then run `cardinal run release <version> --tag`; they push.
+  the user: on the trunk, once they agree and the close is committed, `skill:release` (its stops included), or, in a
+  project that turned that skill off, the steps `cardinal run release <version>` prints; on another branch, the
+  release waits for the merge, prepared on the trunk by a session in the main worktree (the steering UI marks the
+  milestone awaiting its release).
   The report of the close ends on a Markdown link to the next issue `close-issue` printed
   (`[<title>](issues/<stem>.md)`), or on its line saying there is none.
 - To know which issue comes next, run `cardinal run next-issue` (the first ready issue, its `depends_on` all done, that
