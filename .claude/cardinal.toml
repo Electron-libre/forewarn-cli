@@ -45,6 +45,10 @@ release_version_command = "just set-version"
 roadmap = ["ROADMAP.md", "ROADMAP-done.md"]
 # The roadmap document `release` moves the released milestones to (created when missing); listed in `roadmap` too.
 roadmap_archive = "ROADMAP-done.md"
+# How the branch of an issue closed outside the trunk reaches it (issue-workflow, "Merge back"): "local" rebases it
+# onto the trunk and leaves the user `git merge --ff-only <branch>` in the main worktree, pushing nothing;
+# "pull-request" (the default) pushes it and opens its pull request.
+merge_back = "local"
 architecture = "docs/architecture.md"
 # Where the rules for writing tests are (issue-workflow, step "test first").
 test_conventions = "CLAUDE.md"
