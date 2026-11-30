@@ -37,8 +37,8 @@ released version without cutting another one.
 
 # Resources
 * `.github/workflows/release.yml` (job `upload`), `.github/workflows/watch.yml` (download and checks)
-* ADRs [0015](../docs/adr/0015-distribute-release-binaries-on-github-before-crates-io.md),
-  [0020](../docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)
+* ADRs [0015](../../docs/adr/0015-distribute-release-binaries-on-github-before-crates-io.md),
+  [0020](../../docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)
 * `specs/cli-upload.md`, `specs/upload-api.md`
 * `crates/forewarn/tests/release_workflow.rs`, `crates/forewarn/tests/ci_templates.rs`
 * `issues/done/upload_the_release_sboms_to_the_service.md`
