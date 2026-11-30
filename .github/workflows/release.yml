@@ -229,6 +229,8 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
+      # The upload script; the checkout empties the directory, so it comes before the downloads.
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: forewarn-x86_64-unknown-linux-musl
@@ -240,18 +242,10 @@ jobs:
         run: |
           tar -xzf forewarn-x86_64-unknown-linux-musl.tar.gz
           echo "$PWD/forewarn-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
-      # Each SBOM is uploaded even when another fails; the step fails once all were tried.
+      # .github/upload-sboms.sh, shared with upload.yml: each SBOM is uploaded even when another fails; the step fails
+      # once all were tried.
       - name: Upload the SBOM of each target
         env:
           FOREWARN_ENDPOINT: ${{ secrets.FOREWARN_ENDPOINT }}
           FOREWARN_TOKEN: ${{ secrets.FOREWARN_TOKEN }}
-        run: |
-          if [ -z "$FOREWARN_ENDPOINT" ] || [ -z "$FOREWARN_TOKEN" ]; then
-            echo "::notice::FOREWARN_ENDPOINT or FOREWARN_TOKEN is not set: the SBOMs are not uploaded"
-            exit 0
-          fi
-          failed=0
-          for sbom in notices/sbom/forewarn-*.cdx.json; do
-            forewarn upload --product "$(basename "$sbom" .cdx.json)" "$sbom" || failed=1
-          done
-          exit "$failed"
+        run: bash .github/upload-sboms.sh notices/sbom

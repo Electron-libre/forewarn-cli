@@ -49,3 +49,50 @@ released version without cutting another one.
   to it must exist in that release.
 * Uploading the same product and version again replaces the stored SBOM (`200`): re-running is safe.
 * Once merged, run it on v0.7.0: `gh workflow run upload.yml -f tag=v0.7.0`.
+
+# Tracking
+
+Plan: validated by Cedric Brancourt <cedric.brancourt@gmail.com> on 2026-11-30
+
+## Understanding
+A workflow `.github/workflows/upload.yml`, run by hand (`workflow_dispatch`, input `tag`, the latest release when
+empty), downloads the archive, SBOMs and `SHA256SUMS` of that release, checks them and their build provenance as
+`watch.yml` does, then uploads each SBOM with that release's `forewarn` as `release.yml` does. Out of scope: a spec (no
+spec covers the workflows), `watch.yml`, a retry, a new ADR (ADR 0020 holds; the guide names the workflow).
+
+## Plan
+1. [x] Move the upload loop of the job `upload` of `release.yml` into `.github/upload-sboms.sh <directory>` (the job
+   checks out the tag and runs it), no change of behaviour; verified by `release_workflow.rs`: the three tests of the
+   step run the script, and the job runs it on `notices/sbom`. (autonomous)
+2. [ ] `.github/workflows/upload.yml`: `workflow_dispatch` only, input `tag` passed through `env` (latest when empty,
+   resolved to its tag name), the downloads checked with `sha256sum` and `gh attestation verify` (signer
+   `release.yml`, source ref the tag), its `forewarn` installed and checked to print the tag's version, then
+   `upload-sboms.sh` on the downloaded SBOMs with the secrets; the guide (release section) and `CLAUDE.md`; verified by
+   `release_workflow.rs`: triggered by hand only, secrets from `secrets.`, it runs the shared script, downloads files
+   the release publishes (the check of `watch.yml` shared) and the `forewarn` options it gives exist.
+
+## Decisions
+- Mode: autonomous
+- Base commit: d4d60ab02401e989cad9178bea781541cc71bb0d
+- The upload loop shared in a script `.github/upload-sboms.sh` both workflows run (1 a).
+- A workflow of its own, `upload.yml`, `release.yml` untouched but for the script (2 a).
+- The provenance verified against the tag (`--source-ref`) and the binary checked to print its version (3 a).
+
+## Deliverable 1
+done: the upload loop of the job `upload` of `release.yml` moved to `.github/upload-sboms.sh <directory>`, the job
+checking out the repository before its downloads and running it on `notices/sbom`; the step tests run the script.
+
+| check | result |
+|---|---|
+| tests | pass (`release_workflow.rs` 15) |
+| lint | pass |
+| specs | n/a (no spec covers the workflows) |
+| docs | `CLAUDE.md` (the release paragraph); the guide unchanged (same behaviour); ADR 0020 left as written |
+| code review | see below |
+
+red: none traced (no spec): the four tests failed with `.github/upload-sboms.sh: No such file or directory`
+Code review: no findings
+
+not verified: the job on GitHub itself (the checkout before the downloads), first run at the next tag
+
+decisions needed: none

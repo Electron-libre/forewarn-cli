@@ -1,8 +1,8 @@
 //! The release binaries of ADR 0015: the targets `.github/workflows/release.yml` builds are the ones the Install
 //! section of `docs/user-guide.md` offers, so the guide never names an archive no release holds, and the ones whose
 //! third-party license notices `about.toml` gathers, so each archive holds the notices of its binary. On a tag, the
-//! job `upload` sends the SBOM of each target to a Forewarn service (ADR 0020): its step runs here with `bash` against
-//! the binary of this commit and a loopback service.
+//! job `upload` sends the SBOM of each target to a Forewarn service (ADR 0020) with `.github/upload-sboms.sh`, which
+//! runs here with `bash` against the binary of this commit and a loopback service.
 
 #[cfg(unix)]
 mod ci_template;
@@ -299,6 +299,29 @@ fn workflow_job(name: &str) -> String {
 /// The step of the job `upload` that sends the SBOMs.
 const UPLOAD: &str = "Upload the SBOM of each target";
 
+/// The script both upload workflows run on a directory of SBOMs.
+const UPLOAD_SCRIPT: &str = ".github/upload-sboms.sh";
+
+/// What the step `name` of `job` runs: its `run:` value, or the body of its literal block, dedented.
+#[cfg(unix)]
+fn step_run(job: &str, name: &str) -> String {
+    use ci_template::{indent, literal_block};
+
+    let lines: Vec<&str> = job.lines().collect();
+    let step = lines
+        .iter()
+        .position(|line| line.trim() == format!("- name: {name}"))
+        .unwrap_or_else(|| panic!("no step {name} in\n{job}"));
+    let run = (step + 1..lines.len())
+        .find(|&i| lines[i].trim_start().starts_with("run:"))
+        .unwrap_or_else(|| panic!("the step {name} runs nothing"));
+    match lines[run].trim().strip_prefix("run:").map(str::trim) {
+        Some("|") => literal_block(&lines, &mut (run + 1), indent(lines[run])),
+        Some(command) => format!("{command}\n"),
+        None => unreachable!("the line starts with run:"),
+    }
+}
+
 #[test]
 fn the_upload_runs_on_a_tag_only_once_the_release_is_published_with_its_secrets() {
     let job = workflow_job("upload");
@@ -346,6 +369,28 @@ fn the_upload_installs_a_binary_the_release_builds_and_reads_the_sboms_where_it_
     assert_eq!(keys[notices + 1], "path: notices", "{job}");
 }
 
+#[test]
+#[cfg(unix)]
+fn the_upload_checks_out_the_script_and_runs_it_on_the_sboms_it_downloads() {
+    let job = workflow_job("upload");
+
+    assert_eq!(
+        step_run(&job, UPLOAD),
+        format!("bash {UPLOAD_SCRIPT} notices/sbom\n")
+    );
+    let keys: Vec<&str> = job.lines().map(str::trim).collect();
+    let checkout = keys
+        .iter()
+        .position(|key| *key == "- uses: actions/checkout@v4")
+        .expect("the job checks out the script");
+    let notices = keys
+        .iter()
+        .position(|key| *key == "name: notices")
+        .expect("the job downloads the notices");
+    // The checkout empties the directory: it comes before the downloads.
+    assert!(checkout < notices, "{job}");
+}
+
 #[cfg(unix)]
 mod upload_step {
     use std::fs;
@@ -354,27 +399,11 @@ mod upload_step {
     use serde_json::json;
     use tempfile::TempDir;
 
-    use super::{UPLOAD, read, workflow_job, workflow_targets};
-    use crate::ci_template::{indent, literal_block};
+    use super::{UPLOAD_SCRIPT, read, workflow_targets, workspace_root};
     use crate::common::{Run, run_command};
     use crate::service::Service;
 
     const VERSION: &str = "0.7.0";
-
-    /// The `run:` block of the step that uploads, dedented.
-    fn upload_block() -> String {
-        let job = workflow_job("upload");
-        let lines: Vec<&str> = job.lines().collect();
-        let step = lines
-            .iter()
-            .position(|line| line.trim() == format!("- name: {UPLOAD}"))
-            .expect("the job upload names its step");
-        let run = (step + 1..lines.len())
-            .find(|&i| lines[i].trim() == "run: |")
-            .expect("the step runs a block");
-        let mut i = run + 1;
-        literal_block(&lines, &mut i, indent(lines[run]))
-    }
 
     /// A directory laid out as the job leaves it: `notices/sbom/forewarn-<target>.cdx.json` for each target the
     /// workflow builds, each describing `forewarn` at the release version.
@@ -397,7 +426,7 @@ mod upload_step {
         dir
     }
 
-    /// Runs the step with `bash -e`, as GitHub runs it, in `dir`, the binary of this commit on `PATH`, with the
+    /// Runs the script of the step on `notices/sbom` in `dir`, the binary of this commit on `PATH`, with the
     /// variables of the step only.
     fn run_step(dir: &TempDir, endpoint: &str, token: &str) -> Run {
         let binary = std::path::Path::new(env!("CARGO_BIN_EXE_forewarn"));
@@ -408,7 +437,8 @@ mod upload_step {
         let mut bash = Command::new("bash");
         bash.env_clear()
             .current_dir(dir.path())
-            .args(["-e", "-c", &upload_block()]);
+            .arg(workspace_root().join(UPLOAD_SCRIPT))
+            .arg("notices/sbom");
         run_command(
             bash,
             &[],
