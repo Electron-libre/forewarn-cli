@@ -49,3 +49,40 @@ SBOMs.
 # Hints
 * The endpoint is a secret: the run log shows `***`, nothing about the service may be named in this repository.
 * Keep the fallback to one more request, never a loop: the non-goal on retries stands for any other failure.
+
+# Tracking
+
+Plan: validated by Cedric Brancourt <cedric.brancourt@gmail.com> on 2026-11-30
+
+## Understanding
+A `100 Continue` with header fields makes `ureq-proto` fail before the body is sent: send the request once more
+without the expectation (candidate 2.1, UPL-16), matching `ureq_proto::Error::HeadersWith100` through a direct
+dependency on `ureq-proto` (`ureq` does not re-export it). Out of scope: the upstream report and the release, the user's.
+
+## Plan
+1. [x] Fallback on a `100 Continue` with headers: the loopback server of `tests/upload.rs` gains a mode answering
+   `100 Continue` with a `Server` field, `upload` sends once more without `Expect` on `HeadersWith100`, ADR 0018 and
+   the docs say so; verified by the two UPL-16 scenarios in `crates/forewarn-upload/tests/upload.rs`; makes true UPL-16. (autonomous)
+
+## Decisions
+- Mode: autonomous
+- Base commit: e95a1ee9333260c04e16c169109b56b342babd95
+- Upstream report: not in this issue (answer 1 a).
+- Release and the check of the job `upload`: after the close, on the trunk (answer 2 a).
+
+## Deliverable 1 summary
+done: `upload` sends the request once more without `Expect` when `ureq-proto` refuses a `100 Continue` with header
+fields (UPL-16); spec, ADR 0018, user guide and `CLAUDE.md` say so.
+
+| check | result |
+|---|---|
+| tests | `cardinal run project-check` passes |
+| lint | clippy pedantic clean |
+| specs | `check-specs` clean, `sbom-upload` accepted |
+| docs | user guide, `CLAUDE.md`, ADR 0018 |
+| code review | `low`: no findings |
+
+red: UPL-16: `stored: Unreachable { endpoint: "http://127.0.0.1:39251", reason: "protocol: received headers with 100-continue response" }`
+Code review: no findings
+not verified: a real service answering `100 Continue` with headers (only the loopback server); waits for a release.
+decisions needed: none

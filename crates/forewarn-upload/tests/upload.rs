@@ -47,6 +47,9 @@ enum Mode {
     AnswerFirst,
     /// `417 Expectation Failed` to a request asking it, the answer to any other once its body is read.
     RefuseExpectation,
+    /// `100 Continue` with a header field to a request asking it, read by the client as the end of that request; the
+    /// answer to any other once its body is read.
+    ContinueWithHeaders,
 }
 
 impl Server {
@@ -98,19 +101,25 @@ impl Server {
                 let mut body = Vec::new();
                 match mode {
                     Mode::AnswerFirst => {}
-                    Mode::RefuseExpectation if expects => {
+                    Mode::RefuseExpectation | Mode::ContinueWithHeaders if expects => {
                         seen.lock().expect("the requests").push(Request {
                             method,
                             path,
                             headers,
                             body,
                         });
-                        let _ = reader.into_inner().write_all(
-                            b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                        );
+                        let interim: &[u8] = if mode == Mode::RefuseExpectation {
+                            b"HTTP/1.1 417 Expectation Failed\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        } else {
+                            b"HTTP/1.1 100 Continue\r\nServer: forewarn-test\r\n\r\n"
+                        };
+                        let _ = reader.into_inner().write_all(interim);
                         continue;
                     }
-                    Mode::Continue | Mode::NeverContinue | Mode::RefuseExpectation => {
+                    Mode::Continue
+                    | Mode::NeverContinue
+                    | Mode::RefuseExpectation
+                    | Mode::ContinueWithHeaders => {
                         if mode == Mode::Continue && expects {
                             let _ = reader.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
                         }
@@ -456,6 +465,46 @@ fn a_second_417_is_read_as_any_answer() {
     let error = send(&server.base, b"{}").expect_err("the upload fails");
     assert!(
         matches!(&error, UploadError::UnreadableAnswer { status: 417, .. }),
+        "{error:?}"
+    );
+    assert_eq!(server.requests().len(), 2);
+}
+
+// spec: UPL-16, UPL-1
+#[test]
+fn a_100_continue_with_headers_is_followed_by_a_request_without_the_expectation() {
+    let server = Server::start(Mode::ContinueWithHeaders, 201, &[], &receipt(5));
+    let sbom = br#"{"bomFormat": "CycloneDX"}"#;
+    let stored = send(&server.base, sbom).expect("stored");
+    assert!(
+        matches!(&stored, Stored::Created(receipt) if receipt.components == 5),
+        "{stored:?}"
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 2, "{requests:?}");
+    assert_eq!(requests[0].header("expect"), Some("100-continue"));
+    assert!(requests[0].body.is_empty(), "{requests:?}");
+    assert_eq!(requests[1].header("expect"), None);
+    assert_eq!(
+        requests[1].header("authorization"),
+        Some("Bearer fw_secret")
+    );
+    assert_eq!(requests[1].body, sbom);
+}
+
+// spec: UPL-16, UPL-9
+#[test]
+fn the_answer_after_a_100_continue_with_headers_is_read_as_any_answer() {
+    let server = Server::start(
+        Mode::ContinueWithHeaders,
+        401,
+        &[],
+        r#"{"error": "unauthorized"}"#,
+    );
+    let error = send(&server.base, b"{}").expect_err("the upload fails");
+    assert_holds_no_token(&error);
+    assert!(
+        matches!(&error, UploadError::CredentialsRefused { refusal, .. } if refusal.status == 401),
         "{error:?}"
     );
     assert_eq!(server.requests().len(), 2);

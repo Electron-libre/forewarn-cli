@@ -30,7 +30,9 @@ upload and an unreadable answer differently.
   1 min; the cache's agent (`forewarn_cache::agent`) follows redirects and waits 30 min for a body.
 - **No retry**: the request is sent once; the code `unavailable` tells the caller a retry is safe. Only a `417
   Expectation Failed`, which an intermediary gives without passing the request on, is sent again without the
-  expectation, as RFC 9110 asks.
+  expectation, as RFC 9110 asks; so is a request answered `100 Continue` with header fields, which RFC 9110 allows
+  and `ureq-proto` 0.7 refuses before the body is sent (its error matched through a direct dependency on
+  `ureq-proto`, which `ureq` does not re-export).
 - **The SBOM is refused over 10 MiB before it is sent**, the limit of the service (UPA-9), rather than uploaded to be
   refused; the limit is `forewarn_api::MAX_SBOM_BYTES`, shared with the service.
 
