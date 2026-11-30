@@ -135,4 +135,5 @@ not verified: the job on GitHub itself, first run at the next tag
 
 decisions needed: none
 
-All deliverables done; left: set the secrets `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN` of the repository once the account exists.
+All deliverables done. The secret `FOREWARN_ENDPOINT` is set to the hosted beta (2026-11-30); left: the secret
+`FOREWARN_TOKEN`, a token of an account of the project on that service.
