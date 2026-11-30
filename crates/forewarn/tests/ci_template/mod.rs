@@ -68,11 +68,18 @@ pub fn step_run(job: &str, name: &str) -> String {
         .iter()
         .position(|line| line.trim() == format!("- name: {name}"))
         .unwrap_or_else(|| panic!("no step {name} in\n{job}"));
-    let run = (step + 1..lines.len())
+    // The keys of the step, up to the next step at its indent.
+    let end = (step + 1..lines.len())
+        .find(|&i| indent(lines[i]) <= indent(lines[step]) && !lines[i].trim().is_empty())
+        .unwrap_or(lines.len());
+    let run = (step + 1..end)
         .find(|&i| lines[i].trim_start().starts_with("run:"))
         .unwrap_or_else(|| panic!("the step {name} runs nothing"));
     match lines[run].trim().strip_prefix("run:").map(str::trim) {
-        Some("|") => literal_block(&lines, &mut (run + 1), indent(lines[run])),
+        Some(value) if value.starts_with('|') => {
+            literal_block(&lines, &mut (run + 1), indent(lines[run]))
+        }
+        Some(value) if value.starts_with('>') => panic!("the step {name} folds its block"),
         Some(command) => format!("{command}\n"),
         None => unreachable!("the line starts with run:"),
     }

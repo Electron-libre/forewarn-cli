@@ -70,6 +70,10 @@ spec covers the workflows), `watch.yml`, a retry, a new ADR (ADR 0020 holds; the
    `upload-sboms.sh` on the downloaded SBOMs with the secrets; the guide (release section) and `CLAUDE.md`; verified by
    `release_workflow.rs`: triggered by hand only, secrets from `secrets.`, it runs the shared script, downloads files
    the release publishes (the check of `watch.yml` shared) and the `forewarn` options it gives exist. (autonomous)
+3. [x] The fixes of the `high` review of the issue: a tag older than v0.4.0 (no `forewarn upload`) refused before any
+   download, the tag input never printed before it is checked, the options of the script checked against those of
+   v0.4.0, the constants of the Linux and Unix runs under their `cfg`, `step_run` stopping at the next step, ADR 0020
+   naming the script; verified by `upload_workflow.rs`, `ci_templates.rs`, `release_workflow.rs`. (autonomous)
 
 ## Decisions
 - Mode: autonomous
@@ -120,3 +124,30 @@ not verified: the workflow on GitHub itself (`gh release view`, `gh attestation 
 first run on v0.7.0 once merged: `gh workflow run upload.yml -f tag=v0.7.0`
 
 decisions needed: none
+
+## High review of the issue
+Code review: 6 findings, all fixed in deliverable 3: `upload.yml` accepted v0.1.0 to v0.3.0, which have no
+`forewarn upload` (checked in `CHANGELOG.md`: it arrived in 0.4.0); the options of the script were checked against the
+binary of the commit only, not the oldest release it runs; `DOWNLOAD`, `UPLOAD` and `UPLOAD_SCRIPT` unused on macOS or
+Windows; `step_run` could read the `run:` of a later step; the raw tag input printed in an `::error::` line; ADR 0020
+still naming the upload step.
+
+## Deliverable 3
+done: the six fixes of the `high` review; the guide names 0.4.0 as the oldest release the workflow uploads.
+
+| check | result |
+|---|---|
+| tests | pass (`upload_workflow.rs` 7, `ci_templates.rs` 7, `release_workflow.rs` 15) |
+| lint | pass |
+| specs | n/a |
+| docs | guide (Install), ADR 0020 (Consequences), the comment of `upload.yml` |
+| code review | see below |
+
+red: none traced (no spec): `v0.3.0` was downloaded (`release download v0.3.0 …` in the log of `gh`) instead of refused
+Code review: no findings
+
+not verified: the workflow on GitHub itself, first run on v0.7.0 once merged: `gh workflow run upload.yml -f tag=v0.7.0`
+
+decisions needed: none
+
+All deliverables done.

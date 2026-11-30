@@ -17,9 +17,11 @@ use std::path::{Path, PathBuf};
 const WORKFLOW: &str = ".github/workflows/upload.yml";
 
 /// The step that downloads the release and installs its `forewarn`.
+#[cfg(target_os = "linux")]
 const DOWNLOAD: &str = "Download the release and install its forewarn";
 
 /// The step that uploads the SBOMs.
+#[cfg(target_os = "linux")]
 const UPLOAD: &str = "Upload the SBOM of each target";
 
 fn workspace_root() -> PathBuf {
@@ -234,6 +236,7 @@ esac
             let log = self.path("gh.log");
             let served = self.path("served");
             let archive = workflow_env("ARCHIVE");
+            let oldest = workflow_env("OLDEST");
             let mut vars: Vec<(&str, Option<&str>)> = vec![
                 ("PATH", Some(path.as_str())),
                 ("HOME", self.dir.path().to_str()),
@@ -242,6 +245,7 @@ esac
                 ("GH_TOKEN", Some("gh_token")),
                 ("REPO", Some("owner/forewarn")),
                 ("ARCHIVE", Some(archive.as_str())),
+                ("OLDEST", Some(oldest.as_str())),
                 ("GH_LOG", log.to_str()),
                 ("GH_RELEASE", served.to_str()),
                 ("GH_RELEASE_TAG", Some(self.tag.as_str())),
@@ -348,15 +352,15 @@ esac
 
     #[test]
     fn a_release_whose_forewarn_prints_another_version_is_refused() {
-        let runner = Runner::new("v0.0.1");
+        let runner = Runner::new("v99.0.0");
 
-        let download = runner.download("v0.0.1");
+        let download = runner.download("v99.0.0");
 
         assert_ne!(download.code, 0, "{}", download.stdout);
         assert!(
             download
                 .stdout
-                .contains("::error::the forewarn of v0.0.1 prints"),
+                .contains("::error::the forewarn of v99.0.0 prints"),
             "{}{}",
             download.stdout,
             download.stderr
@@ -386,8 +390,15 @@ esac
     }
 
     #[test]
-    fn a_tag_that_names_no_release_version_is_refused_before_any_download() {
-        for tag in ["main", "--help", "v1.2", "v1.2.3; true"] {
+    fn a_tag_of_no_release_version_or_of_one_without_upload_is_refused_before_any_download() {
+        for tag in [
+            "main",
+            "--help",
+            "v1.2",
+            "v1.2.3; true",
+            "v0.3.0",
+            "v0.3.99",
+        ] {
             let runner = Runner::new(tag);
 
             let download = runner.download(tag);

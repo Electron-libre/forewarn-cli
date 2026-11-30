@@ -300,6 +300,7 @@ fn workflow_job(name: &str) -> String {
 const UPLOAD: &str = "Upload the SBOM of each target";
 
 /// The script both upload workflows run on a directory of SBOMs.
+#[cfg(unix)]
 const UPLOAD_SCRIPT: &str = ".github/upload-sboms.sh";
 
 #[test]

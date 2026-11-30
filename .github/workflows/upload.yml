@@ -9,7 +9,7 @@ name: Upload
 # re-run is safe. The endpoint and the token are secrets of the repository, the upload skipped with a notice while
 # either is unset.
 # The script, taken from the branch the run is started on, runs the forewarn of the release: give it an option only
-# once the releases it uploads have it.
+# once the releases it uploads have it, from OLDEST on (ci_templates.rs checks it against the options of OLDEST).
 
 on:
   workflow_dispatch:
@@ -37,12 +37,19 @@ jobs:
           REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
           ARCHIVE: forewarn-x86_64-unknown-linux-musl
+          # The first release with `forewarn upload`.
+          OLDEST: v0.4.0
         run: |
           if [ -z "$TAG" ]; then
             TAG=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
           fi
+          # The input is not printed before it is checked: a line of it could be read as a workflow command.
           if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::$TAG names no release version v<X.Y.Z>"
+            echo "::error::the tag given names no release version v<X.Y.Z>"
+            exit 1
+          fi
+          if [ "$(printf '%s\n' "$OLDEST" "$TAG" | sort -V | head -n 1)" != "$OLDEST" ]; then
+            echo "::error::$TAG has no forewarn upload: the oldest release it can upload is $OLDEST"
             exit 1
           fi
           echo "Uploading the SBOMs of $TAG"

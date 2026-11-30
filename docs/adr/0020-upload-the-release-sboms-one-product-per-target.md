@@ -29,5 +29,5 @@ is public: the endpoint and the token stay secrets.
 
 - The project runs its own upload path on each release, against a real service.
 - The service lists four products, `forewarn-<target>`, rather than one `forewarn`.
-- `crates/forewarn/tests/release_workflow.rs` runs the upload step against the binary of the commit and a loopback
-  service.
+- `crates/forewarn/tests/release_workflow.rs` runs the upload script of that step, `.github/upload-sboms.sh`, against
+  the binary of the commit and a loopback service.

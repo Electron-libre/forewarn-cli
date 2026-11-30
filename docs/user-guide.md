@@ -55,7 +55,7 @@ that the four SBOMs of a version do not replace each other. In a fork, the uploa
 secrets `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN` of the repository are set; a failed upload fails the job `upload`
 only, after the release is published, and is re-run alone. The workflow `Upload` (`.github/workflows/upload.yml`),
 run by hand, uploads the SBOMs of a release already published, one released before that job existed or whose upload
-failed or was skipped: `gh workflow run upload.yml -f tag=v<version>` (the latest release without `-f tag`). It
+failed or was skipped: `gh workflow run upload.yml -f tag=v<version>` (the latest release without `-f tag`; 0.4.0, the first with `forewarn upload`, or later). It
 checks the files of that release against `SHA256SUMS` and their build provenance at the tag, and uploads them with the
 `forewarn` of that release; uploading a version again replaces its SBOMs.
 

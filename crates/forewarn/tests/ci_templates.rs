@@ -253,6 +253,33 @@ const UPLOAD: &str = ".github/workflows/upload.yml";
 /// The script both upload workflows run, with the forewarn of the release they upload.
 const UPLOAD_SCRIPT: &str = ".github/upload-sboms.sh";
 
+/// The oldest release `upload.yml` uploads, the first with `forewarn upload`, and the options of its `forewarn upload`:
+/// the script runs the forewarn of the release it uploads.
+const OLDEST_UPLOAD: (&str, [&str; 4]) = (
+    "v0.4.0",
+    ["--endpoint", "--product", "--product-version", "--dry-run"],
+);
+
+#[test]
+fn the_upload_script_uploads_with_options_the_oldest_release_it_uploads_has() {
+    let (oldest, options) = OLDEST_UPLOAD;
+    assert!(
+        read(UPLOAD)
+            .lines()
+            .any(|line| line.trim() == format!("OLDEST: {oldest}")),
+        "{UPLOAD} uploads from another release than {oldest}: list the options of its forewarn upload here"
+    );
+
+    for (_, given) in invocations(&read(UPLOAD_SCRIPT)) {
+        for option in given {
+            assert!(
+                options.contains(&option.as_str()),
+                "{UPLOAD_SCRIPT}: the forewarn upload of {oldest} has no option {option}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_upload_script_uploads_with_options_the_binary_has() {
     let found = invocations(&read(UPLOAD_SCRIPT));
