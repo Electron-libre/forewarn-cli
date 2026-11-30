@@ -219,8 +219,8 @@ jobs:
         run: gh release create "$TAG" --verify-tag --title "forewarn $VERSION" --notes-file notes.md dist/*
 
   # The SBOM of each target to a Forewarn service, as the CI templates of examples/ci/ tell vendors to (ADR 0020):
-  # under the product forewarn-<target>, four uploads under one name replacing each other, with the forewarn of this
-  # commit. A job of its own: the release is published already, so a failed upload fails this job only, re-run alone
+  # one product forewarn-<target> per SBOM, so that the four uploads of a version do not replace each other under one
+  # name, with the forewarn of this commit. A job of its own: the release is published already, so a failed upload fails this job only, re-run alone
   # (`gh run rerun --failed`); forewarn never retries. The endpoint and the token are secrets of the repository, the
   # upload skipped with a notice while either is unset (a fork).
   upload:

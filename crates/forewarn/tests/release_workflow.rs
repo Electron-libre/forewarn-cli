@@ -285,9 +285,8 @@ fn workflow_job(name: &str) -> String {
     let first = lines
         .next()
         .unwrap_or_else(|| panic!("the release workflow has no job {name}"));
-    let rest = lines.take_while(|line| {
-        line.trim().is_empty() || line.starts_with("    ") || line.trim_start().starts_with('#')
-    });
+    // A comment at the indent of a job heads the next one.
+    let rest = lines.take_while(|line| line.trim().is_empty() || line.starts_with("    "));
     std::iter::once(first)
         .chain(rest)
         .fold(String::new(), |mut job, line| {
@@ -319,6 +318,32 @@ fn the_upload_runs_on_a_tag_only_once_the_release_is_published_with_its_secrets(
         keys.contains(&format!("- name: {UPLOAD}").as_str()),
         "{job}"
     );
+}
+
+#[test]
+fn the_upload_installs_a_binary_the_release_builds_and_reads_the_sboms_where_it_downloads_them() {
+    let job = workflow_job("upload");
+    let keys: Vec<&str> = job.lines().map(str::trim).collect();
+    let archive = keys
+        .iter()
+        .find_map(|key| key.strip_prefix("name: forewarn-"))
+        .expect("the job downloads the archive of a target");
+    let built = workflow_targets(&read(".github/workflows/release.yml"));
+
+    assert!(built.contains(archive), "{archive} is not built");
+    assert!(
+        keys.contains(&format!("tar -xzf forewarn-{archive}.tar.gz").as_str()),
+        "{job}"
+    );
+    assert!(
+        keys.contains(&format!("echo \"$PWD/forewarn-{archive}\" >> \"$GITHUB_PATH\"").as_str()),
+        "{job}"
+    );
+    let notices = keys
+        .iter()
+        .position(|key| *key == "name: notices")
+        .expect("the job downloads the notices");
+    assert_eq!(keys[notices + 1], "path: notices", "{job}");
 }
 
 #[cfg(unix)]
@@ -432,11 +457,19 @@ mod upload_step {
     #[test]
     fn a_refused_upload_fails_the_step_once_every_target_was_tried() {
         let dir = notices();
-        let service = Service::answering(422, r#"{"error": "unreadable_sbom"}"#);
+        let service = Service::answering(
+            422,
+            r#"{"error": "unreadable_sbom", "message": "not a CycloneDX SBOM"}"#,
+        );
 
         let run = run_step(&dir, &service.base, "fw_release");
 
         assert_ne!(run.code, 0, "{}", run.stdout);
+        assert!(
+            run.stderr.contains("unreadable_sbom") && run.stderr.contains("not a CycloneDX SBOM"),
+            "{}",
+            run.stderr
+        );
         assert_eq!(
             service.requests().len(),
             workflow_targets(&read(".github/workflows/release.yml")).len()

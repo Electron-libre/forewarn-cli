@@ -64,6 +64,9 @@ Means: a job `upload` of its own after `release` (re-runnable alone, the release
    binary of the commit and the stub uploads each SBOM under `forewarn-<target>` and its version and fails after
    trying all when one is refused, prints a notice and sends nothing without the secrets, and the job runs on a tag
    only, after `release`, its endpoint and token from `secrets.`. (autonomous)
+3. [x] The fixes of the `high` review of the issue: the comment of the job `upload`, `workflow_job` stopping at the
+   comment of the next job, a test that the job installs an archive the release builds and reads the SBOMs where it
+   downloads them, the refusal shown in the log; verified by `release_workflow.rs`. (autonomous)
 
 ## Decisions
 - Mode: autonomous
@@ -108,3 +111,28 @@ Code review: no findings
 not verified: the job on GitHub itself (artifact download, `GITHUB_PATH`, the secrets), first run at the next tag
 
 decisions needed: none
+
+## High review of the issue
+Code review: 4 findings, all fixed in deliverable 3: the comment of the job `upload` said the uploads replace each
+other; nothing checked the install step and the `notices` path; `workflow_job` kept the comment of the next job; the
+refusal test did not check the reason reaches the log.
+
+## Deliverable 3
+done: the four fixes of the `high` review.
+
+| check | result |
+|---|---|
+| tests | pass (`release_workflow.rs` 14) |
+| lint | pass |
+| specs | n/a |
+| docs | the comment of the job `upload` |
+| code review | see below |
+
+red: none (guards of the existing job: the install test and the refusal reason pass on the job as written)
+Code review: no findings
+
+not verified: the job on GitHub itself, first run at the next tag
+
+decisions needed: none
+
+All deliverables done; left: set the secrets `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN` of the repository once the account exists.
