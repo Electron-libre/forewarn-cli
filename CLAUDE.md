@@ -96,7 +96,10 @@ completed by `.github/sbom-complete.jq` (supplier, manufacturer, source hash of 
 attaches them with the SBOMs and `SHA256SUMS`, their build provenance attested, to a GitHub release whose notes are the
 changelog section; then the job `upload` sends each SBOM with that binary (`.github/upload-sboms.sh`) to the Forewarn service of the secrets
 `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN`, as the product `forewarn-<target>`, skipped with a notice while either is
-unset (ADR [0020](docs/adr/0020-upload-the-release-sboms-one-product-per-target.md));
+unset (ADR [0020](docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)); `.github/workflows/upload.yml`, run
+by hand for a tag (the latest release by default), uploads the SBOMs of a published release the same way, with the
+forewarn of that release checked as `watch.yml` checks it (`crates/forewarn/tests/upload_workflow.rs` runs its steps
+with `bash`, Linux, against a stub of `gh` and a loopback service);
 `crates/forewarn/tests/release_workflow.rs` checks the user guide and `about.toml` name the targets
 it builds, runs that `jq` program (`jq` needed by `cargo test`) and runs that upload script with `bash` (Unix) against
 the binary of the commit and a loopback service; a pull request changing a manifest, `Cargo.lock`,
@@ -106,7 +109,7 @@ for its own decision.
 its build provenance) on the SBOM of each target it published: `match` with the feeds and `--awareness` kept in the
 GitHub cache, the reports and drafts kept as artifacts, failing on an exploited match; `ci_templates.rs` checks the
 options it gives exist (in the binary of the commit: an option goes there only once a release has it) and the files it
-downloads are ones the release publishes.
+downloads are ones the release publishes, as for `upload.yml` and its script.
 `examples/ci/github-actions.yml` and `examples/ci/gitlab-ci.yml` are the CI templates vendors copy (install a pinned
 release, `syft`, `check`, `match`, upload on a tag); `crates/forewarn/tests/ci_templates.rs` checks each option they
 give `forewarn` exists and that they install an archive the release builds; `crates/forewarn/tests/ci_template_run.rs`

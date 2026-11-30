@@ -1,0 +1,72 @@
+name: Upload
+
+# The SBOMs of a published release to the Forewarn service of the project, run by hand (Actions, Upload, Run workflow,
+# or `gh workflow run upload.yml -f tag=v<version>`): a release published before the job `upload` of release.yml
+# existed, or whose upload failed or was skipped, reaches the service without a new release (ADR 0020). The archive and
+# the SBOMs of the release are checked against its checksums and the attestation of their build provenance by
+# release.yml at its tag, as watch.yml does, then the forewarn of that release uploads them with
+# .github/upload-sboms.sh, one product forewarn-<target> per SBOM. Uploading a version again replaces its SBOMs: a
+# re-run is safe. The endpoint and the token are secrets of the repository, the upload skipped with a notice while
+# either is unset.
+# The script, taken from the branch the run is started on, runs the forewarn of the release: give it an option only
+# once the releases it uploads have it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag of the release, v<version>; the latest release when empty
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  upload:
+    name: upload the SBOMs of a release to a Forewarn service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The tag reaches the shell through the environment only, and must name a release version before it reaches gh.
+      - name: Download the release and install its forewarn
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+          ARCHIVE: forewarn-x86_64-unknown-linux-musl
+        run: |
+          if [ -z "$TAG" ]; then
+            TAG=$(gh release view --repo "$REPO" --json tagName --jq .tagName)
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::$TAG names no release version v<X.Y.Z>"
+            exit 1
+          fi
+          echo "Uploading the SBOMs of $TAG"
+          mkdir release
+          cd release
+          gh release download "$TAG" --repo "$REPO" --pattern "$ARCHIVE.tar.gz" --pattern 'forewarn-*.cdx.json' \
+            --pattern SHA256SUMS
+          sha256sum --check --ignore-missing SHA256SUMS
+          for file in "$ARCHIVE.tar.gz" forewarn-*.cdx.json; do
+            gh attestation verify "$file" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" \
+              --source-ref "refs/tags/$TAG"
+          done
+          tar -xzf "$ARCHIVE.tar.gz"
+          printed=$("$ARCHIVE/forewarn" --version)
+          echo "$printed"
+          if [ "$printed" != "forewarn ${TAG#v}" ]; then
+            echo "::error::the forewarn of $TAG prints $printed"
+            exit 1
+          fi
+          echo "$PWD/$ARCHIVE" >> "$GITHUB_PATH"
+      # .github/upload-sboms.sh, shared with release.yml: each SBOM is uploaded even when another fails; the step fails
+      # once all were tried.
+      - name: Upload the SBOM of each target
+        env:
+          FOREWARN_ENDPOINT: ${{ secrets.FOREWARN_ENDPOINT }}
+          FOREWARN_TOKEN: ${{ secrets.FOREWARN_TOKEN }}
+        run: bash .github/upload-sboms.sh "$RUNNER_TEMP/release"

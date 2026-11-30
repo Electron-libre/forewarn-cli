@@ -53,7 +53,11 @@ The release workflow also uploads each SBOM to the Forewarn service of the proje
 one product per binary, `forewarn-<target>` (`forewarn-x86_64-unknown-linux-musl`…), at the version of the release, so
 that the four SBOMs of a version do not replace each other. In a fork, the upload is skipped with a notice until the
 secrets `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN` of the repository are set; a failed upload fails the job `upload`
-only, after the release is published, and is re-run alone.
+only, after the release is published, and is re-run alone. The workflow `Upload` (`.github/workflows/upload.yml`),
+run by hand, uploads the SBOMs of a release already published, one released before that job existed or whose upload
+failed or was skipped: `gh workflow run upload.yml -f tag=v<version>` (the latest release without `-f tag`). It
+checks the files of that release against `SHA256SUMS` and their build provenance at the tag, and uploads them with the
+`forewarn` of that release; uploading a version again replaces its SBOMs.
 
 The SBOM is complete for `forewarn check`: each crates.io crate has crates.io as supplier and the hash crates.io
 serves; `forewarn` and each `forewarn-*` crate, built from source, have `Electron-libre` as manufacturer or supplier

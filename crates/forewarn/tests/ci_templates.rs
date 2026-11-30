@@ -2,8 +2,9 @@
 //! exists in the binary, so renaming an option breaks this build instead of the vendors' pipelines; and the archive
 //! they install is one the release workflow builds, of the workspace version that `just set-version` moves at each
 //! release.
-//! The same holds for the daily watch of the project's own releases, `.github/workflows/watch.yml`: the options it gives
-//! `forewarn match` exist, and the files it downloads are ones the release workflow publishes.
+//! The same holds for the daily watch of the project's own releases, `.github/workflows/watch.yml`, and the upload of
+//! a published release, `.github/workflows/upload.yml`: the options they give `forewarn` exist, and the files they
+//! download are ones the release workflow publishes.
 
 mod common;
 
@@ -246,47 +247,76 @@ fn the_watch_workflow_matches_with_options_the_binary_has() {
     }
 }
 
+/// The workflow run by hand that uploads the SBOMs of a published release, with the forewarn of that release.
+const UPLOAD: &str = ".github/workflows/upload.yml";
+
+/// The script both upload workflows run, with the forewarn of the release they upload.
+const UPLOAD_SCRIPT: &str = ".github/upload-sboms.sh";
+
 #[test]
-fn the_watch_workflow_downloads_files_the_release_publishes() {
-    let watch = read(WATCH);
+fn the_upload_script_uploads_with_options_the_binary_has() {
+    let found = invocations(&read(UPLOAD_SCRIPT));
+
+    assert_eq!(found.len(), 1, "{UPLOAD_SCRIPT}: {found:?}");
+    let (command, options) = &found[0];
+    assert_eq!(command, "upload");
+    let help = run(&["upload", "--help"], None);
+    assert_eq!(help.code, 0, "forewarn upload --help: {}", help.stderr);
+    for option in options {
+        assert!(
+            describes(&help.stdout, option),
+            "{UPLOAD_SCRIPT}: forewarn upload has no option {option}"
+        );
+    }
+}
+
+#[test]
+fn the_watch_and_upload_workflows_download_files_the_release_publishes() {
     let release = read(".github/workflows/release.yml");
 
-    let archives: Vec<&str> = watch
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("ARCHIVE: forewarn-"))
-        .collect();
-    assert_eq!(
-        archives.len(),
-        1,
-        "{WATCH} must name the archive it installs on one line `ARCHIVE: forewarn-<target>`"
-    );
-    assert!(
-        released_targets().contains(archives[0]),
-        "{WATCH} installs {}, which no release builds",
-        archives[0]
-    );
-    for (downloaded, published) in [
-        (
-            "--pattern \"$ARCHIVE.tar.gz\"",
-            "ARCHIVE: forewarn-${{ matrix.target }}",
-        ),
-        (
-            "--pattern 'forewarn-*.cdx.json'",
-            "--override-filename \"forewarn-$target.cdx\"",
-        ),
-        (
-            "--pattern 'forewarn-*.cdx.json'",
-            "cp notices/sbom/*.cdx.json dist/",
-        ),
-        ("--pattern SHA256SUMS", "> SHA256SUMS"),
-    ] {
-        assert!(
-            watch.contains(downloaded),
-            "{WATCH} does not download {downloaded}"
+    for workflow in [WATCH, UPLOAD] {
+        let downloads = read(workflow);
+        let archives: Vec<&str> = downloads
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("ARCHIVE: forewarn-"))
+            .collect();
+        assert_eq!(
+            archives.len(),
+            1,
+            "{workflow} must name the archive it installs on one line `ARCHIVE: forewarn-<target>`"
         );
         assert!(
-            release.contains(published),
-            "release.yml no longer publishes what {downloaded} downloads"
+            released_targets().contains(archives[0]),
+            "{workflow} installs {}, which no release builds",
+            archives[0]
         );
+        for (downloaded, published) in [
+            (
+                "--pattern \"$ARCHIVE.tar.gz\"",
+                "ARCHIVE: forewarn-${{ matrix.target }}",
+            ),
+            (
+                "--pattern 'forewarn-*.cdx.json'",
+                "--override-filename \"forewarn-$target.cdx\"",
+            ),
+            (
+                "--pattern 'forewarn-*.cdx.json'",
+                "cp notices/sbom/*.cdx.json dist/",
+            ),
+            ("--pattern SHA256SUMS", "> SHA256SUMS"),
+            (
+                "--signer-workflow \"$REPO/.github/workflows/release.yml\"",
+                "uses: actions/attest-build-provenance@",
+            ),
+        ] {
+            assert!(
+                downloads.contains(downloaded),
+                "{workflow} does not download {downloaded}"
+            );
+            assert!(
+                release.contains(published),
+                "release.yml no longer publishes what {downloaded} downloads"
+            );
+        }
     }
 }

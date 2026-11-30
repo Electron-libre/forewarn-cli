@@ -302,26 +302,6 @@ const UPLOAD: &str = "Upload the SBOM of each target";
 /// The script both upload workflows run on a directory of SBOMs.
 const UPLOAD_SCRIPT: &str = ".github/upload-sboms.sh";
 
-/// What the step `name` of `job` runs: its `run:` value, or the body of its literal block, dedented.
-#[cfg(unix)]
-fn step_run(job: &str, name: &str) -> String {
-    use ci_template::{indent, literal_block};
-
-    let lines: Vec<&str> = job.lines().collect();
-    let step = lines
-        .iter()
-        .position(|line| line.trim() == format!("- name: {name}"))
-        .unwrap_or_else(|| panic!("no step {name} in\n{job}"));
-    let run = (step + 1..lines.len())
-        .find(|&i| lines[i].trim_start().starts_with("run:"))
-        .unwrap_or_else(|| panic!("the step {name} runs nothing"));
-    match lines[run].trim().strip_prefix("run:").map(str::trim) {
-        Some("|") => literal_block(&lines, &mut (run + 1), indent(lines[run])),
-        Some(command) => format!("{command}\n"),
-        None => unreachable!("the line starts with run:"),
-    }
-}
-
 #[test]
 fn the_upload_runs_on_a_tag_only_once_the_release_is_published_with_its_secrets() {
     let job = workflow_job("upload");
@@ -375,7 +355,7 @@ fn the_upload_checks_out_the_script_and_runs_it_on_the_sboms_it_downloads() {
     let job = workflow_job("upload");
 
     assert_eq!(
-        step_run(&job, UPLOAD),
+        ci_template::step_run(&job, UPLOAD),
         format!("bash {UPLOAD_SCRIPT} notices/sbom\n")
     );
     let keys: Vec<&str> = job.lines().map(str::trim).collect();

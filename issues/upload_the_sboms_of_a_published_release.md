@@ -64,12 +64,12 @@ spec covers the workflows), `watch.yml`, a retry, a new ADR (ADR 0020 holds; the
 1. [x] Move the upload loop of the job `upload` of `release.yml` into `.github/upload-sboms.sh <directory>` (the job
    checks out the tag and runs it), no change of behaviour; verified by `release_workflow.rs`: the three tests of the
    step run the script, and the job runs it on `notices/sbom`. (autonomous)
-2. [ ] `.github/workflows/upload.yml`: `workflow_dispatch` only, input `tag` passed through `env` (latest when empty,
+2. [x] `.github/workflows/upload.yml`: `workflow_dispatch` only, input `tag` passed through `env` (latest when empty,
    resolved to its tag name), the downloads checked with `sha256sum` and `gh attestation verify` (signer
    `release.yml`, source ref the tag), its `forewarn` installed and checked to print the tag's version, then
    `upload-sboms.sh` on the downloaded SBOMs with the secrets; the guide (release section) and `CLAUDE.md`; verified by
    `release_workflow.rs`: triggered by hand only, secrets from `secrets.`, it runs the shared script, downloads files
-   the release publishes (the check of `watch.yml` shared) and the `forewarn` options it gives exist.
+   the release publishes (the check of `watch.yml` shared) and the `forewarn` options it gives exist. (autonomous)
 
 ## Decisions
 - Mode: autonomous
@@ -94,5 +94,29 @@ red: none traced (no spec): the four tests failed with `.github/upload-sboms.sh:
 Code review: no findings
 
 not verified: the job on GitHub itself (the checkout before the downloads), first run at the next tag
+
+decisions needed: none
+
+## Deliverable 2
+done: `.github/workflows/upload.yml` (by hand, input `tag` through `env`, the latest release when empty, refused
+unless `v<X.Y.Z>`, the files checked against `SHA256SUMS` and their provenance at the tag, the binary checked to print
+the tag's version, then `upload-sboms.sh`); its runs in `upload_workflow.rs` (Linux: GNU `sha256sum`), the download
+check of `watch.yml` in `ci_templates.rs` extended to it and the options of the script checked; `step_run` shared in
+`ci_template`; the guide (Install), `CLAUDE.md`, the docs map.
+
+| check | result |
+|---|---|
+| tests | pass (`upload_workflow.rs` 7, `ci_templates.rs` 6, `release_workflow.rs` 15) |
+| lint | pass |
+| specs | n/a (no spec covers the workflows) |
+| docs | guide (Install), `CLAUDE.md`, `.claude/update-docs-map.md` |
+| code review | see below |
+
+red: none traced (no spec): the seven tests of `upload_workflow.rs` and the download check failed with
+`.github/workflows/upload.yml: No such file or directory`
+Code review: no findings
+
+not verified: the workflow on GitHub itself (`gh release view`, `gh attestation verify --source-ref`, the secrets),
+first run on v0.7.0 once merged: `gh workflow run upload.yml -f tag=v0.7.0`
 
 decisions needed: none

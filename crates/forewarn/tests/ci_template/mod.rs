@@ -60,6 +60,24 @@ pub fn literal_block(lines: &[&str], i: &mut usize, parent: usize) -> String {
     block
 }
 
+/// What the step `name` of `job`, the lines of a job of a GitHub workflow, runs: its `run:` value, or the body of its
+/// literal block, dedented.
+pub fn step_run(job: &str, name: &str) -> String {
+    let lines: Vec<&str> = job.lines().collect();
+    let step = lines
+        .iter()
+        .position(|line| line.trim() == format!("- name: {name}"))
+        .unwrap_or_else(|| panic!("no step {name} in\n{job}"));
+    let run = (step + 1..lines.len())
+        .find(|&i| lines[i].trim_start().starts_with("run:"))
+        .unwrap_or_else(|| panic!("the step {name} runs nothing"));
+    match lines[run].trim().strip_prefix("run:").map(str::trim) {
+        Some("|") => literal_block(&lines, &mut (run + 1), indent(lines[run])),
+        Some(command) => format!("{command}\n"),
+        None => unreachable!("the line starts with run:"),
+    }
+}
+
 /// `block` with each line continued by a final `\\` joined to the next, as the shell reads it, so that a command
 /// written over several lines is rewritten as one. The blocks of the templates end no line with a `\\` that is not
 /// a continuation (in quotes or a here-document).
