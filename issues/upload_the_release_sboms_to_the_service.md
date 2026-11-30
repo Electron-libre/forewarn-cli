@@ -135,5 +135,5 @@ not verified: the job on GitHub itself, first run at the next tag
 
 decisions needed: none
 
-All deliverables done. The secret `FOREWARN_ENDPOINT` is set to the hosted beta (2026-11-30); left: the secret
-`FOREWARN_TOKEN`, a token of an account of the project on that service.
+All deliverables done. The secrets `FOREWARN_ENDPOINT` (the hosted beta) and `FOREWARN_TOKEN` (an account of the
+project there) are set (2026-11-30); the first upload runs at the next tag.
