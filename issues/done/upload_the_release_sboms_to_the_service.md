@@ -54,7 +54,7 @@ Plan: validated by Cedric Brancourt <cedric.brancourt@gmail.com> on 2026-11-30
 On each tag, upload the four release SBOMs to a Forewarn service with the `forewarn` the workflow built, endpoint and
 token from secrets, skipped with a notice when either is unset. Out of scope: `watch.yml`, a retry, merging the SBOMs.
 Means: a job `upload` of its own after `release` (re-runnable alone, the release untouched), one product
-`forewarn-<target>` per SBOM (ADR [0020](../docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)).
+`forewarn-<target>` per SBOM (ADR [0020](../../docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)).
 
 ## Plan
 1. [x] Share the loopback service stub of `crates/forewarn/tests/upload.rs` in a test module of its own, no change of
