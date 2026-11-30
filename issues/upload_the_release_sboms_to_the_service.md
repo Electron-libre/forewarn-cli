@@ -45,3 +45,46 @@ its own, and that service keeps the inventory of every released version.
 * `forewarn upload` exits with 8 to 11 when the SBOM is not stored; a `503` says a retry is safe, the command never
   retries itself.
 * A pull request runs `release.yml` without publishing: the upload step must only run on a tag.
+
+# Tracking
+
+Plan: validated by Cedric Brancourt <cedric.brancourt@gmail.com> on 2026-11-30
+
+## Understanding
+On each tag, upload the four release SBOMs to a Forewarn service with the `forewarn` the workflow built, endpoint and
+token from secrets, skipped with a notice when either is unset. Out of scope: `watch.yml`, a retry, merging the SBOMs.
+Means: a job `upload` of its own after `release` (re-runnable alone, the release untouched), one product
+`forewarn-<target>` per SBOM (ADR [0020](../docs/adr/0020-upload-the-release-sboms-one-product-per-target.md)).
+
+## Plan
+1. [x] Share the loopback service stub of `crates/forewarn/tests/upload.rs` in a test module of its own, no change of
+   behaviour; verified by `cargo test` (the upload tests unchanged and green). (autonomous)
+2. [ ] The job `upload` of `.github/workflows/release.yml`, the release section of `docs/user-guide.md` (secrets,
+   product names), ADR 0020 accepted; verified by `release_workflow.rs`: the upload step run with `bash` against the
+   binary of the commit and the stub uploads each SBOM under `forewarn-<target>` and its version and fails after
+   trying all when one is refused, prints a notice and sends nothing without the secrets, and the job runs on a tag
+   only, after `release`, its endpoint and token from `secrets.`.
+
+## Decisions
+- Mode: autonomous
+- Base commit: 24e885ad0e1805bf443128975fd7a7036dc8838d
+- Products: one per target, `forewarn-<target>` (1 a).
+- A failed upload fails the job `upload` once every SBOM was tried; the release stays published (2 a).
+
+## Deliverable 1
+done: the loopback service of the upload tests moved to `crates/forewarn/tests/service/mod.rs`, `upload.rs` using it.
+
+| check | result |
+|---|---|
+| tests | pass (`upload.rs` 18 unchanged) |
+| lint | pass |
+| specs | unchanged |
+| docs | none (test helper; ADR 0020 draft committed with it) |
+| code review | see below |
+
+red: none (a move, no new behaviour)
+Code review: no findings (test files and the ADR draft only)
+
+not verified: none
+
+decisions needed: none
