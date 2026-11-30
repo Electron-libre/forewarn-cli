@@ -50,6 +50,9 @@ enum Mode {
     /// `100 Continue` with a header field to a request asking it, read by the client as the end of that request; the
     /// answer to any other once its body is read.
     ContinueWithHeaders,
+    /// To a request asking it, no answer until its body is read, then a `100 Continue` with a header field; the answer
+    /// to any other once its body is read.
+    LateContinueWithHeaders,
 }
 
 impl Server {
@@ -116,10 +119,25 @@ impl Server {
                         let _ = reader.into_inner().write_all(interim);
                         continue;
                     }
+                    Mode::LateContinueWithHeaders if expects => {
+                        body.resize(length, 0);
+                        reader.read_exact(&mut body).expect("the body");
+                        seen.lock().expect("the requests").push(Request {
+                            method,
+                            path,
+                            headers,
+                            body,
+                        });
+                        let _ = reader
+                            .into_inner()
+                            .write_all(b"HTTP/1.1 100 Continue\r\nServer: forewarn-test\r\n\r\n");
+                        continue;
+                    }
                     Mode::Continue
                     | Mode::NeverContinue
                     | Mode::RefuseExpectation
-                    | Mode::ContinueWithHeaders => {
+                    | Mode::ContinueWithHeaders
+                    | Mode::LateContinueWithHeaders => {
                         if mode == Mode::Continue && expects {
                             let _ = reader.get_mut().write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
                         }
@@ -508,4 +526,37 @@ fn the_answer_after_a_100_continue_with_headers_is_read_as_any_answer() {
         "{error:?}"
     );
     assert_eq!(server.requests().len(), 2);
+}
+
+// spec: UPL-16, UPL-15
+#[test]
+fn a_417_to_the_request_sent_again_is_read_as_any_answer() {
+    let server = Server::start(
+        Mode::ContinueWithHeaders,
+        417,
+        &[],
+        "<html>Expectation Failed</html>",
+    );
+    let error = send(&server.base, b"{}").expect_err("the upload fails");
+    assert!(
+        matches!(&error, UploadError::UnreadableAnswer { status: 417, .. }),
+        "{error:?}"
+    );
+    assert_eq!(server.requests().len(), 2);
+}
+
+// spec: UPL-16, UPL-9
+#[test]
+fn a_100_continue_with_headers_after_the_sbom_is_sent_is_not_followed_by_another_request() {
+    let server = Server::start(Mode::LateContinueWithHeaders, 201, &[], &receipt(1));
+    let sbom = br#"{"bomFormat": "CycloneDX"}"#;
+    let error = send(&server.base, sbom).expect_err("the upload fails");
+    assert_holds_no_token(&error);
+    assert!(
+        matches!(&error, UploadError::Unreachable { .. }),
+        "{error:?}"
+    );
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert_eq!(requests[0].body, sbom);
 }

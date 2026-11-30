@@ -360,7 +360,8 @@ A request is sent once, never retried, and no redirect is followed; each failure
 service refuses within that second, before reading the SBOM, exits with 9, not 8; a proxy that agrees in the place
 of the service lets the SBOM go, and a refusal while it is sent exits with 8. A `417 Expectation Failed` (an
 intermediary that refuses the expectation) and a `100 Continue` carrying header fields (valid HTTP, which the HTTP
-client of `forewarn` cannot read) are the only answers after which the request is sent again, once, without it.
+client of `forewarn` cannot read) are the only answers after which the request is sent again, once, without it; such a `100 Continue` arriving
+after the second, once the SBOM may be sent, exits with 8 instead.
 
 ## In CI
 

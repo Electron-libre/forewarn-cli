@@ -11,7 +11,8 @@ publish.workspace = true
 [dependencies]
 forewarn-api = { path = "../forewarn-api" }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-# The error of an interim `100` with header fields, which `ureq` does not re-export (UPL-16).
+# The error of an interim `100` with header fields, which `ureq` does not re-export (UPL-16): the version `ureq`
+# depends on, both moved together.
 ureq-proto = { version = "0.7", default-features = false, features = ["client"] }
 
 [lints]

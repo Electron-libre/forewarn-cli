@@ -63,6 +63,8 @@ dependency on `ureq-proto` (`ureq` does not re-export it). Out of scope: the ups
 1. [x] Fallback on a `100 Continue` with headers: the loopback server of `tests/upload.rs` gains a mode answering
    `100 Continue` with a `Server` field, `upload` sends once more without `Expect` on `HeadersWith100`, ADR 0018 and
    the docs say so; verified by the two UPL-16 scenarios in `crates/forewarn-upload/tests/upload.rs`; makes true UPL-16. (autonomous)
+2. [x] Fixes of the `high` review: no second request for a `100 Continue` with headers once the SBOM may be sent
+   (after the 1 s wait), no third request on a `417` to the second; verified by two more UPL-16 tests; makes true UPL-16. (autonomous)
 
 ## Decisions
 - Mode: autonomous
@@ -85,4 +87,28 @@ fields (UPL-16); spec, ADR 0018, user guide and `CLAUDE.md` say so.
 red: UPL-16: `stored: Unreachable { endpoint: "http://127.0.0.1:39251", reason: "protocol: received headers with 100-continue response" }`
 Code review: no findings
 not verified: a real service answering `100 Continue` with headers (only the loopback server); waits for a release.
+decisions needed: none
+
+## Deliverable 2 summary
+done: the fallback of UPL-16 only within 1 s of the start of the request (later, the SBOM may be sent: unreachable,
+no other request), the `417` resend only for a request that asked the expectation; spec, ADR 0018, user guide.
+
+| check | result |
+|---|---|
+| tests | `cardinal run project-check` passes |
+| lint | clippy pedantic clean |
+| specs | `check-specs` clean, `sbom-upload` accepted |
+| docs | user guide, ADR 0018, `Cargo.toml` comment |
+| code review | `low`: 1 finding |
+
+red: UPL-16: `assertion left == right failed` (3 requests for 2) and `the upload fails: Created(...)` (the SBOM sent twice)
+
+`high` review of deliverable 1: 4 findings, all fixed here (late `100` with headers sent twice; third request on a
+`417`; `ureq-proto` bound to the version `ureq` uses, said in `Cargo.toml` and ADR 0018 rather than pinning `ureq`,
+which would hold back its fixes; the tests of both cases).
+Code review: 1 finding
+- nit, the 1 s counts the connection (DNS, TCP, TLS) too: kept, `ureq` does not expose when the head is sent; UPL-16
+  and ADR 0018 say "of the start of the request". A slow handshake only fails as before, never sends twice.
+not verified: a real service answering `100 Continue` with headers, and its handshake time against the 1 s; waits for
+a release.
 decisions needed: none

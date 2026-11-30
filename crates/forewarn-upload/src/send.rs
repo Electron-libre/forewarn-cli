@@ -2,7 +2,7 @@
 //! and mapped to a receipt or to the error a CI job reports (UPL-3, UPL-9).
 
 use std::fmt;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use forewarn_api::{
     ErrorBody, ErrorCode, InvalidName, MAX_SBOM_BYTES, Receipt, Refusal, UploadAnswer,
@@ -142,14 +142,19 @@ pub fn upload(
         };
         request.send(sbom)
     };
-    let mut response = match put(true) {
-        // `ureq-proto` refuses an interim `100` with header fields, which RFC 9110 allows, before the body is sent:
-        // the service processed nothing (UPL-16).
-        Err(ureq::Error::Protocol(ureq_proto::Error::HeadersWith100)) => put(false),
-        sent => sent,
-    }
-    .map_err(|error| unreachable(&error))?;
-    if response.status() == ureq::http::StatusCode::EXPECTATION_FAILED {
+    let started = Instant::now();
+    let (response, expected) = match put(true) {
+        // `ureq-proto` refuses an interim `100` with header fields, which RFC 9110 allows. Within the wait for it, the
+        // body was not sent and the service processed nothing; after it, the body may have been (UPL-16).
+        Err(ureq::Error::Protocol(ureq_proto::Error::HeadersWith100))
+            if started.elapsed() < CONTINUE_TIMEOUT =>
+        {
+            (put(false), false)
+        }
+        sent => (sent, true),
+    };
+    let mut response = response.map_err(|error| unreachable(&error))?;
+    if expected && response.status() == ureq::http::StatusCode::EXPECTATION_FAILED {
         // The service did not process the request, only refused its expectation (UPL-15).
         response = put(false).map_err(|error| unreachable(&error))?;
     }
