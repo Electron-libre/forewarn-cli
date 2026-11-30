@@ -112,3 +112,6 @@ Code review: 1 finding
 not verified: a real service answering `100 Continue` with headers, and its handshake time against the 1 s; waits for
 a release.
 decisions needed: none
+
+## State
+Done: both deliverables committed. Left: the release and the check of the job `upload` of `release.yml`, on the trunk after the merge.
