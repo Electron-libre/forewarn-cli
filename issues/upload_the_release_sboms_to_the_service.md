@@ -59,11 +59,11 @@ Means: a job `upload` of its own after `release` (re-runnable alone, the release
 ## Plan
 1. [x] Share the loopback service stub of `crates/forewarn/tests/upload.rs` in a test module of its own, no change of
    behaviour; verified by `cargo test` (the upload tests unchanged and green). (autonomous)
-2. [ ] The job `upload` of `.github/workflows/release.yml`, the release section of `docs/user-guide.md` (secrets,
+2. [x] The job `upload` of `.github/workflows/release.yml`, the release section of `docs/user-guide.md` (secrets,
    product names), ADR 0020 accepted; verified by `release_workflow.rs`: the upload step run with `bash` against the
    binary of the commit and the stub uploads each SBOM under `forewarn-<target>` and its version and fails after
    trying all when one is refused, prints a notice and sends nothing without the secrets, and the job runs on a tag
-   only, after `release`, its endpoint and token from `secrets.`.
+   only, after `release`, its endpoint and token from `secrets.`. (autonomous)
 
 ## Decisions
 - Mode: autonomous
@@ -86,5 +86,25 @@ red: none (a move, no new behaviour)
 Code review: no findings (test files and the ADR draft only)
 
 not verified: none
+
+decisions needed: none
+
+## Deliverable 2
+done: the job `upload` of `release.yml` (after `release`, on a tag, secrets, one product `forewarn-<target>`, every
+SBOM tried, a notice without the secrets), its tests in `release_workflow.rs`, ADR 0020 accepted, the guide (Install),
+`CLAUDE.md` and the ADR table of `docs/architecture.md`.
+
+| check | result |
+|---|---|
+| tests | pass (`release_workflow.rs` 13, the upload step run with `bash` on Unix) |
+| lint | pass |
+| specs | n/a (no spec covers the release workflow) |
+| docs | guide, `CLAUDE.md`, architecture, ADR 0020 |
+| code review | see below |
+
+red: none traced (no spec): the four new tests failed with `the release workflow has no job upload`
+Code review: no findings
+
+not verified: the job on GitHub itself (artifact download, `GITHUB_PATH`, the secrets), first run at the next tag
 
 decisions needed: none

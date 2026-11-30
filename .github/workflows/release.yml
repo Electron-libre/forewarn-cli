@@ -2,7 +2,7 @@ name: Release
 
 # The release binaries of each pushed tag `v<version>` (ADR 0015), attached to a GitHub release with their checksums,
 # the SBOM of each and the attestation of their build provenance. Each archive holds the license notices of the crates
-# its binary includes.
+# its binary includes. Then each SBOM goes to the Forewarn service of the project (job `upload`, ADR 0020).
 # A pull request that changes this file, the dependencies or the license notices builds them without publishing, so a
 # dependency under a license `about.toml` does not accept fails before a tag.
 
@@ -217,3 +217,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" --verify-tag --title "forewarn $VERSION" --notes-file notes.md dist/*
+
+  # The SBOM of each target to a Forewarn service, as the CI templates of examples/ci/ tell vendors to (ADR 0020):
+  # under the product forewarn-<target>, four uploads under one name replacing each other, with the forewarn of this
+  # commit. A job of its own: the release is published already, so a failed upload fails this job only, re-run alone
+  # (`gh run rerun --failed`); forewarn never retries. The endpoint and the token are secrets of the repository, the
+  # upload skipped with a notice while either is unset (a fork).
+  upload:
+    name: upload the SBOMs to a Forewarn service
+    if: github.ref_type == 'tag'
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: forewarn-x86_64-unknown-linux-musl
+      - uses: actions/download-artifact@v4
+        with:
+          name: notices
+          path: notices
+      - name: Install the forewarn of this commit
+        run: |
+          tar -xzf forewarn-x86_64-unknown-linux-musl.tar.gz
+          echo "$PWD/forewarn-x86_64-unknown-linux-musl" >> "$GITHUB_PATH"
+      # Each SBOM is uploaded even when another fails; the step fails once all were tried.
+      - name: Upload the SBOM of each target
+        env:
+          FOREWARN_ENDPOINT: ${{ secrets.FOREWARN_ENDPOINT }}
+          FOREWARN_TOKEN: ${{ secrets.FOREWARN_TOKEN }}
+        run: |
+          if [ -z "$FOREWARN_ENDPOINT" ] || [ -z "$FOREWARN_TOKEN" ]; then
+            echo "::notice::FOREWARN_ENDPOINT or FOREWARN_TOKEN is not set: the SBOMs are not uploaded"
+            exit 0
+          fi
+          failed=0
+          for sbom in notices/sbom/forewarn-*.cdx.json; do
+            forewarn upload --product "$(basename "$sbom" .cdx.json)" "$sbom" || failed=1
+          done
+          exit "$failed"

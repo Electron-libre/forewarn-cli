@@ -1,6 +1,14 @@
 //! The release binaries of ADR 0015: the targets `.github/workflows/release.yml` builds are the ones the Install
 //! section of `docs/user-guide.md` offers, so the guide never names an archive no release holds, and the ones whose
-//! third-party license notices `about.toml` gathers, so each archive holds the notices of its binary.
+//! third-party license notices `about.toml` gathers, so each archive holds the notices of its binary. On a tag, the
+//! job `upload` sends the SBOM of each target to a Forewarn service (ADR 0020): its step runs here with `bash` against
+//! the binary of this commit and a loopback service.
+
+#[cfg(unix)]
+mod ci_template;
+mod common;
+#[cfg(unix)]
+mod service;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -267,4 +275,185 @@ fn the_user_guide_names_the_manufacturer_the_release_sboms_name() {
     let guide = read("docs/user-guide.md");
 
     assert!(guide.contains(&format!("`{}`", workflow_env("MANUFACTURER"))));
+}
+
+/// The lines of the job `name` of the release workflow: from `  <name>:` to the next job.
+fn workflow_job(name: &str) -> String {
+    let workflow = read(".github/workflows/release.yml");
+    let head = format!("  {name}:");
+    let mut lines = workflow.lines().skip_while(|line| *line != head);
+    let first = lines
+        .next()
+        .unwrap_or_else(|| panic!("the release workflow has no job {name}"));
+    let rest = lines.take_while(|line| {
+        line.trim().is_empty() || line.starts_with("    ") || line.trim_start().starts_with('#')
+    });
+    std::iter::once(first)
+        .chain(rest)
+        .fold(String::new(), |mut job, line| {
+            job.push_str(line);
+            job.push('\n');
+            job
+        })
+}
+
+/// The step of the job `upload` that sends the SBOMs.
+const UPLOAD: &str = "Upload the SBOM of each target";
+
+#[test]
+fn the_upload_runs_on_a_tag_only_once_the_release_is_published_with_its_secrets() {
+    let job = workflow_job("upload");
+    let keys: Vec<&str> = job.lines().map(str::trim).collect();
+
+    assert!(keys.contains(&"if: github.ref_type == 'tag'"), "{job}");
+    assert!(keys.contains(&"needs: release"), "{job}");
+    assert!(
+        keys.contains(&"FOREWARN_ENDPOINT: ${{ secrets.FOREWARN_ENDPOINT }}"),
+        "{job}"
+    );
+    assert!(
+        keys.contains(&"FOREWARN_TOKEN: ${{ secrets.FOREWARN_TOKEN }}"),
+        "{job}"
+    );
+    assert!(
+        keys.contains(&format!("- name: {UPLOAD}").as_str()),
+        "{job}"
+    );
+}
+
+#[cfg(unix)]
+mod upload_step {
+    use std::fs;
+    use std::process::Command;
+
+    use serde_json::json;
+    use tempfile::TempDir;
+
+    use super::{UPLOAD, read, workflow_job, workflow_targets};
+    use crate::ci_template::{indent, literal_block};
+    use crate::common::{Run, run_command};
+    use crate::service::Service;
+
+    const VERSION: &str = "0.7.0";
+
+    /// The `run:` block of the step that uploads, dedented.
+    fn upload_block() -> String {
+        let job = workflow_job("upload");
+        let lines: Vec<&str> = job.lines().collect();
+        let step = lines
+            .iter()
+            .position(|line| line.trim() == format!("- name: {UPLOAD}"))
+            .expect("the job upload names its step");
+        let run = (step + 1..lines.len())
+            .find(|&i| lines[i].trim() == "run: |")
+            .expect("the step runs a block");
+        let mut i = run + 1;
+        literal_block(&lines, &mut i, indent(lines[run]))
+    }
+
+    /// A directory laid out as the job leaves it: `notices/sbom/forewarn-<target>.cdx.json` for each target the
+    /// workflow builds, each describing `forewarn` at the release version.
+    fn notices() -> TempDir {
+        let dir = TempDir::new().expect("a temp dir");
+        let sboms = dir.path().join("notices/sbom");
+        fs::create_dir_all(&sboms).expect("the SBOM directory");
+        let sbom = json!({
+            "bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1,
+            "metadata": { "component": { "type": "application", "name": "forewarn", "version": VERSION } },
+            "components": [],
+        });
+        for target in workflow_targets(&read(".github/workflows/release.yml")) {
+            fs::write(
+                sboms.join(format!("forewarn-{target}.cdx.json")),
+                sbom.to_string(),
+            )
+            .expect("the SBOM is written");
+        }
+        dir
+    }
+
+    /// Runs the step with `bash -e`, as GitHub runs it, in `dir`, the binary of this commit on `PATH`, with the
+    /// variables of the step only.
+    fn run_step(dir: &TempDir, endpoint: &str, token: &str) -> Run {
+        let binary = std::path::Path::new(env!("CARGO_BIN_EXE_forewarn"));
+        let path = format!(
+            "{}:/usr/bin:/bin",
+            binary.parent().expect("a directory").display()
+        );
+        let mut bash = Command::new("bash");
+        bash.env_clear()
+            .current_dir(dir.path())
+            .args(["-e", "-c", &upload_block()]);
+        run_command(
+            bash,
+            &[],
+            None,
+            &[
+                ("PATH", Some(path.as_str())),
+                ("HOME", dir.path().to_str()),
+                ("FOREWARN_ENDPOINT", Some(endpoint)),
+                ("FOREWARN_TOKEN", Some(token)),
+            ],
+        )
+    }
+
+    fn receipt() -> String {
+        json!({
+            "product": "forewarn", "version": VERSION, "spec_version": "1.6", "components": 0,
+            "received_at": "2026-11-30T10:00:00Z", "first_uploaded_at": "2026-11-30T10:00:00Z", "warnings": [],
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn each_target_is_uploaded_under_a_product_of_its_own() {
+        let dir = notices();
+        let service = Service::answering(201, &receipt());
+
+        let run = run_step(&dir, &service.base, "fw_release");
+
+        assert_eq!(run.code, 0, "{}{}", run.stdout, run.stderr);
+        let mut paths: Vec<String> = service.requests().into_iter().map(|r| r.path).collect();
+        paths.sort();
+        let expected: Vec<String> = workflow_targets(&read(".github/workflows/release.yml"))
+            .iter()
+            .map(|target| format!("/api/v1/products/forewarn-{target}/versions/{VERSION}/sbom"))
+            .collect();
+        assert_eq!(paths, expected);
+        assert!(
+            service
+                .requests()
+                .iter()
+                .all(|r| r.method == "PUT"
+                    && r.authorization.as_deref() == Some("Bearer fw_release"))
+        );
+    }
+
+    #[test]
+    fn a_refused_upload_fails_the_step_once_every_target_was_tried() {
+        let dir = notices();
+        let service = Service::answering(422, r#"{"error": "unreadable_sbom"}"#);
+
+        let run = run_step(&dir, &service.base, "fw_release");
+
+        assert_ne!(run.code, 0, "{}", run.stdout);
+        assert_eq!(
+            service.requests().len(),
+            workflow_targets(&read(".github/workflows/release.yml")).len()
+        );
+    }
+
+    #[test]
+    fn without_the_secrets_the_step_sends_nothing_and_says_so() {
+        let dir = notices();
+        let service = Service::answering(201, &receipt());
+
+        for (endpoint, token) in [("", "fw_release"), (service.base.as_str(), "")] {
+            let run = run_step(&dir, endpoint, token);
+
+            assert_eq!(run.code, 0, "{}", run.stderr);
+            assert!(run.stdout.starts_with("::notice::"), "{}", run.stdout);
+        }
+        assert!(service.requests().is_empty());
+    }
 }

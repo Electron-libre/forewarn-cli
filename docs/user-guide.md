@@ -49,6 +49,12 @@ The archive also holds the licenses of `forewarn`, the notices of the crates its
 `gh attestation verify "forewarn-$target.tar.gz" --repo Electron-libre/forewarn-cli` checks it was built by the
 release workflow of this repository.
 
+The release workflow also uploads each SBOM to the Forewarn service of the project, as [In CI](#in-ci) tells you to:
+one product per binary, `forewarn-<target>` (`forewarn-x86_64-unknown-linux-musl`…), at the version of the release, so
+that the four SBOMs of a version do not replace each other. In a fork, the upload is skipped with a notice until the
+secrets `FOREWARN_ENDPOINT` and `FOREWARN_TOKEN` of the repository are set; a failed upload fails the job `upload`
+only, after the release is published, and is re-run alone.
+
 The SBOM is complete for `forewarn check`: each crates.io crate has crates.io as supplier and the hash crates.io
 serves; `forewarn` and each `forewarn-*` crate, built from source, have `Electron-libre` as manufacturer or supplier
 and the SHA-256 of their source tree at the tag, which you recompute from a clone (Git 2.42 or later):

@@ -94,8 +94,12 @@ third-party license notices `cargo-about` writes (`about.toml`, `about.hbs`) and
 completed by `.github/sbom-complete.jq` (supplier, manufacturer, source hash of the workspace crates) and refused when
 `forewarn check` finds it incomplete (ADR [0016](docs/adr/0016-complete-the-sbom-of-the-release-binaries-after-cargo-cyclonedx.md)), and
 attaches them with the SBOMs and `SHA256SUMS`, their build provenance attested, to a GitHub release whose notes are the
-changelog section; `crates/forewarn/tests/release_workflow.rs` checks the user guide and `about.toml` name the targets
-it builds and runs that `jq` program (`jq` needed by `cargo test`); a pull request changing a manifest, `Cargo.lock`,
+changelog section; then the job `upload` sends each SBOM with that binary to the Forewarn service of the secrets
+`FOREWARN_ENDPOINT` and `FOREWARN_TOKEN`, as the product `forewarn-<target>`, skipped with a notice while either is
+unset (ADR [0020](docs/adr/0020-upload-the-release-sboms-one-product-per-target.md));
+`crates/forewarn/tests/release_workflow.rs` checks the user guide and `about.toml` name the targets
+it builds, runs that `jq` program (`jq` needed by `cargo test`) and runs the upload step with `bash` (Unix) against
+the binary of the commit and a loopback service; a pull request changing a manifest, `Cargo.lock`,
 the notices or that program builds without publishing. crates.io waits
 for its own decision.
 `.github/workflows/watch.yml` runs each day the forewarn of the latest release (checked against its `SHA256SUMS` and

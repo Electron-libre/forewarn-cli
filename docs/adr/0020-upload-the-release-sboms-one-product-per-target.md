@@ -1,6 +1,6 @@
 # 0020. Upload the release SBOMs to a Forewarn service, one product per target
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-11-30
 
 ## Context
